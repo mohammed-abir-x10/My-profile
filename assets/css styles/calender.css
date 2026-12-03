@@ -8,7 +8,7 @@
     --secondary-text-clr: #b0b3c1;
   }
 body {
-    font-family: Georgia, 'Times New Roman', Times, serif;
+    font-family: Poppins, 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     min-height: 100vh;
     min-height: 100dvh;
     background-color: var(--base-clr);

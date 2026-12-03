@@ -1,124 +1,131 @@
 let currentDate = new Date();
 
+const MONTH_NAMES = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+];
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function makeCell(className, text) {
+    const el = document.createElement('div');
+    el.className = className;
+    el.textContent = text;
+    return el;
+}
+
 // Render the calendar
 function renderCalendar(date) {
     const calendarGrid = document.getElementById('calendarGrid');
     const monthYear = document.getElementById('monthYear');
-    
-    // Clear existing calendar
+    const year = date.getFullYear();
+    const month = date.getMonth();
+
     calendarGrid.innerHTML = '';
-    
-    // Set month and year header
-    const monthNames = [
-        'January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December'
-    ];
-    monthYear.textContent = `${monthNames[date.getMonth()]} ${date.getFullYear()}`;
+    monthYear.textContent = `${MONTH_NAMES[month]} ${year}`;
 
-    // Create day headers
-    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    dayNames.forEach(day => {
-        const dayHeader = document.createElement('div');
-        dayHeader.className = 'day-header';
-        dayHeader.textContent = day;
-        calendarGrid.appendChild(dayHeader);
-    });
+    // Day headers
+    DAY_NAMES.forEach(day => calendarGrid.appendChild(makeCell('day-header', day)));
 
-    // Get first day of month and last date of month
-    const firstDay = new Date(date.getFullYear(), date.getMonth(), 1);
-    const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0);
-    
-    // Calculate padding for previous month's days
-    const startDay = firstDay.getDay();
-    for (let i = 0; i < startDay; i++) {
-        const prevDay = new Date(date.getFullYear(), date.getMonth(), -i);
-        const dayElement = document.createElement('div');
-        dayElement.className = 'calendar-day inactive';
-        dayElement.textContent = prevDay.getDate();
-        calendarGrid.appendChild(dayElement);
+    const startDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const daysInPrevMonth = new Date(year, month, 0).getDate();
+
+    // Days from the previous month (in correct ascending order)
+    for (let i = startDay - 1; i >= 0; i--) {
+        calendarGrid.appendChild(makeCell('calendar-day inactive', daysInPrevMonth - i));
     }
 
-    // Add current month's days
-    for (let day = 1; day <= lastDay.getDate(); day++) {
-        const dayElement = document.createElement('div');
-        dayElement.className = 'calendar-day';
-        
-        // Highlight today
-        const today = new Date();
-        if (date.getMonth() === today.getMonth() && 
-            date.getFullYear() === today.getFullYear() &&
-            day === today.getDate()) {
-            dayElement.classList.add('today');
-        }
-        
-        dayElement.textContent = day;
-        calendarGrid.appendChild(dayElement);
+    // Current month's days
+    const today = new Date();
+    for (let day = 1; day <= daysInMonth; day++) {
+        const isToday =
+            day === today.getDate() &&
+            month === today.getMonth() &&
+            year === today.getFullYear();
+        calendarGrid.appendChild(makeCell(isToday ? 'calendar-day today' : 'calendar-day', day));
     }
 
-    // Calculate remaining days for next month
-    const totalCells = startDay + lastDay.getDate();
-    const remainingCells = 42 - totalCells; // 6 weeks
+    // Days from the next month (fill up to 6 weeks)
+    const remainingCells = 42 - (startDay + daysInMonth);
     for (let i = 1; i <= remainingCells; i++) {
-        const dayElement = document.createElement('div');
-        dayElement.className = 'calendar-day inactive';
-        dayElement.textContent = i;
-        calendarGrid.appendChild(dayElement);
+        calendarGrid.appendChild(makeCell('calendar-day inactive', i));
     }
 }
 
-// Navigation handlers
+// Navigation: always jump from the 1st so days like the 31st never skip a month
 document.getElementById('prevMonth').addEventListener('click', () => {
-    currentDate.setMonth(currentDate.getMonth() - 1);
+    currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1);
     renderCalendar(currentDate);
 });
 
 document.getElementById('nextMonth').addEventListener('click', () => {
-    currentDate.setMonth(currentDate.getMonth() + 1);
+    currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1);
     renderCalendar(currentDate);
 });
 
-// Age Calculator Functionality
-document.getElementById('ageForm').addEventListener('submit', function(e) {
+// ---------- Age Calculator ----------
+
+// Don't allow future dates in the date picker
+(function setMaxBirthDate() {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    document.getElementById('birthDate').max =
+        `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+})();
+
+document.getElementById('ageForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    const birthDate = new Date(document.getElementById('birthDate').value);
+    const value = document.getElementById('birthDate').value;
     const resultDiv = document.getElementById('result');
-    
-    if (!birthDate.getTime()) {
-        resultDiv.innerHTML = "Please select a valid date!";
+
+    if (!value) {
+        resultDiv.textContent = 'Please select a valid date!';
         return;
     }
 
+    // Parse as a local date (new Date("YYYY-MM-DD") is UTC and can shift by a day)
+    const [y, m, d] = value.split('-').map(Number);
+    const birthDate = new Date(y, m - 1, d);
     const today = new Date();
+
     if (birthDate > today) {
-        resultDiv.innerHTML = "Your birth date cannot be in the future!";
+        resultDiv.textContent = 'Your birth date cannot be in the future!';
         return;
     }
 
     const age = calculateAge(birthDate, today);
-    resultDiv.innerHTML = `
-        Your age is: <span>${age.years} years</span>, 
-        <span>${age.months} months</span>, 
-        <span>${age.days} days</span>
-    `;
+    resultDiv.innerHTML =
+        `Your age is: <span>${age.years} years</span>, ` +
+        `<span>${age.months} months</span>, ` +
+        `<span>${age.days} days</span>`;
 });
 
-function calculateAge(birthDate, currentDate) {
-    let years = currentDate.getFullYear() - birthDate.getFullYear();
-    let months = currentDate.getMonth() - birthDate.getMonth();
-    let days = currentDate.getDate() - birthDate.getDate();
+// Add n months to a date, clamping the day (e.g. Jan 31 + 1 month = Feb 28/29)
+function addMonths(date, n) {
+    const first = new Date(date.getFullYear(), date.getMonth() + n, 1);
+    const lastDay = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    return new Date(first.getFullYear(), first.getMonth(), Math.min(date.getDate(), lastDay));
+}
 
-    if (months < 0 || (months === 0 && days < 0)) {
-        years--;
-        months += 12;
+function calculateAge(birthDate, today) {
+    const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+    let totalMonths =
+        (todayStart.getFullYear() - birthDate.getFullYear()) * 12 +
+        (todayStart.getMonth() - birthDate.getMonth());
+
+    let anchor = addMonths(birthDate, totalMonths);
+    if (anchor > todayStart) {
+        totalMonths--;
+        anchor = addMonths(birthDate, totalMonths);
     }
 
-    if (days < 0) {
-        const lastMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 0);
-        days += lastMonth.getDate();
-        months--;
-    }
-
-    return { years, months, days };
+    const days = Math.round((todayStart - anchor) / 86400000);
+    return {
+        years: Math.floor(totalMonths / 12),
+        months: totalMonths % 12,
+        days
+    };
 }
 
 renderCalendar(currentDate);
